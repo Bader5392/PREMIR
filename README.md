@@ -7,6 +7,4 @@ A pipeline for reproducing : **Multimodal AI model for prebiopsy risk-stratifica
 
 **Trained models included:** a prostate segmentation model, 15 encoder checkpoints and six prediction model files containing cross-validation fits.
 
-The original dataset cannot be publicly shared due to data protection requirements.
-
-See each folder’s README for instructions.
+See each folder’s README for instructions. Data and trained weights are supplied separately. Code is released under the MIT license.
