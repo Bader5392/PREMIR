@@ -1,0 +1,42 @@
+[
+  {
+    "citation": "Collins GS et al. TRIPOD+AI statement: updated guidance for reporting clinical prediction models that use regression or machine learning methods. BMJ. 2024;385:e078378.",
+    "url": "https://www.bmj.com/content/385/bmj-2023-078378",
+    "supports": "Transparent reporting of clinical prediction model development and evaluation; not a claim of complete checklist compliance."
+  },
+  {
+    "citation": "Varma S, Simon R. Bias in error estimation when using cross-validation for model selection. BMC Bioinformatics. 2006;7:91.",
+    "url": "https://link.springer.com/article/10.1186/1471-2105-7-91",
+    "supports": "Separate tuning from performance evaluation with nested cross-validation."
+  },
+  {
+    "citation": "Isensee F et al. nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation. Nature Methods. 2021;18:203–211.",
+    "url": "https://doi.org/10.1038/s41592-020-01008-z",
+    "supports": "Segmentation framework; does not establish diagnostic value of bottleneck features."
+  },
+  {
+    "citation": "Vickers AJ, Elkin EB. Decision curve analysis: a novel method for evaluating prediction models. Medical Decision Making. 2006;26:565–574.",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2577036/",
+    "supports": "Decision-curve net benefit methodology; internal curves do not demonstrate clinical utility."
+  },
+  {
+    "citation": "Saha A, Bosma JS, Twilt JJ, et al. Artificial intelligence and radiologists in prostate cancer detection on MRI (PI-CAI): an international, paired, non-inferiority, confirmatory study. Lancet Oncology. 2024;25:879–887.",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11587881/",
+    "supports": "Large multicenter confirmatory AI diagnostic evaluation; distinct design and task from whole-prostate segmentation-bottleneck feature reuse. Do not compare raw AUCs as model superiority."
+  },
+  {
+    "citation": "Ng AB, Asif A, Agarwal R, et al. Biparametric vs Multiparametric MRI for Prostate Cancer Diagnosis: The PRIME Diagnostic Clinical Trial. JAMA. 2025;334:1170–1179.",
+    "url": "https://jamanetwork.com/journals/jama/fullarticle/2838799",
+    "supports": "Prospective multicenter within-patient noninferiority of biparametric versus multiparametric MRI diagnostic yield in 490 biopsy-naive men. Does not show that two DCE signal summaries lack incremental model information or establish noninferiority in this cohort."
+  },
+  {
+    "citation": "Albert A, Anderson JA. On the existence of maximum likelihood estimates in logistic regression models. Biometrika. 1984;71:1–10.",
+    "url": "https://doi.org/10.1093/biomet/71.1.1",
+    "supports": "Complete or quasi-complete separation can prevent finite unpenalized maximum-likelihood estimates. Training-only separation and rank checks determine eligibility in this analysis. The implemented bounded linear program is documented in code; no use of the R detectseparation package is claimed.",
+    "verification_sources": [
+      "https://academic.oup.com/biomet/article-abstract/71/1/1/349338",
+      "https://orbi.uliege.be/handle/2268/139899",
+      "https://cran.r-project.org/web/packages/detectseparation/refman/detectseparation.html"
+    ]
+  }
+]

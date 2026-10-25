@@ -1,10 +1,43 @@
-A pipeline for reproducing : **Multimodal AI model for prebiopsy risk-stratification to detect clinically significant prostate cancer using mpMRI and clincial data.**
+# PREMIR: Prostate MRI Prediction
 
-1. **Image preprocessing:** sequence selection, conversion, registration, DCE handling, prostate segmentation, volume calculation and cropping.
-2. **Deep feature extraction:** extract nnU-Net features and combine them with clinical data.
-3. **Prediction modeling:** select features and train logistic regression and XGBoost models.
-4. **Statistical analysis:** evaluate performance and generate sensitivity analyses, tables and figures.
+Reproduction code for MRI preprocessing, nnU-Net feature extraction, prediction modeling and statistical analysis.
 
-**Trained models included:** a prostate segmentation model, 15 encoder checkpoints and six prediction model files containing cross-validation fits.
+## Installation
 
-See each folder’s README for instructions. Data and trained weights are supplied separately. Code is released under the MIT license.
+Use Python 3.10 on Linux/WSL. Run commands from the repository root:
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+```
+
+Install PyTorch for your CPU/CUDA environment, then:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+DICOM conversion also needs `dcm2niix`. Optional MICE regeneration needs R with `readxl`, `mice` and `openxlsx`.
+
+## Workflow
+
+| Step | Guide | Purpose |
+| --- | --- | --- |
+| 1 | [Image preprocessing](01_image_preprocessing/README.md) | Select, convert, register and crop MRI; prepare prostate masks and DCE images |
+| 2 | [Deep feature extraction](02_deep_feature_extraction/README.md) | Extract nnU-Net features and combine them with clinical data |
+| 3 | [Prediction modeling](03_prediction_model_development/README.md) | Prepare inputs, select features and train logistic regression/XGBoost |
+| 4 | [Statistical analysis](04_statistical_analysis/README.md) | Generate comparisons, sensitivity analyses, tables and figures |
+
+Start at step 3 if the feature tables and MICE completions are ready. Each script accepts `--help`; for subcommands, use e.g. `prepare --help`.
+
+## Required data and study scope
+
+Trained weights and selected prediction fits are in [models](models/README.md), with loading and GitHub upload instructions. Model binaries use Git LFS; after cloning, run `git lfs install` and `git lfs pull`.
+
+Data, reviewed masks, encoder assignments and original MICE completions are not included; access arrangements are pending. Defaults reproduce the original 100-record study and require adaptation for another cohort.
+
+Results are exploratory: imputation precedes cross-validation, model selection uses outer results, and source metadata records unresolved shared MRI content and incomplete mask provenance.
+
+## License
+
+[MIT](LICENSE) for this code. Dependencies, patient data and externally supplied weights retain their own terms.
