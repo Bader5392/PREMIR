@@ -32,9 +32,9 @@ Start at step 3 if the feature tables and MICE completions are ready. Each scrip
 
 ## Required data and study scope
 
-Trained weights and selected prediction fits are in [models](models/README.md), with loading and GitHub upload instructions. Model binaries use Git LFS; after cloning, run `git lfs install` and `git lfs pull`.
+Due to their size, the trained models are not hosted in this GitHub repository. External download links will be provided here in the future. See the [model guide](models/README.md) for their contents and loading instructions.
 
-Data, reviewed masks, encoder assignments and original MICE completions are not included; access arrangements are pending. Defaults reproduce the original 100-record study and require adaptation for another cohort.
+The original dataset cannot be publicly shared due to data protection requirements. Exact reproduction requires access to the original data, reviewed masks, fold assignments and imputed clinical values. Defaults reproduce the original 100-record study and require adaptation for another cohort.
 
 Results are exploratory: imputation precedes cross-validation, model selection uses outer results, and source metadata records unresolved shared MRI content and incomplete mask provenance.
 
