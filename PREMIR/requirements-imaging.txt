@@ -1,0 +1,10 @@
+-r requirements.txt
+nibabel==5.3.3
+pydicom==3.0.1
+SimpleITK==2.5.3
+itk-elastix==0.25.2
+tqdm==4.67.3
+nnunetv2==2.6.4
+acvl-utils==0.2.5
+# Install a PyTorch build appropriate for your platform before this file.
+# The inspected environment used torch 2.10.0. See README.md.

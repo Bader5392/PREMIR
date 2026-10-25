@@ -1,0 +1,259 @@
+{
+  "seed": 42,
+  "outer_folds": 5,
+  "outer_repeats": 5,
+  "inner_folds": 5,
+  "inner_repeats": 5,
+  "algorithms": [
+    "logistic",
+    "xgboost"
+  ],
+  "paths": [
+    "compact"
+  ],
+  "compact_k_max": 15,
+  "variance_threshold": 0.0001,
+  "correlation_threshold": 0.9,
+  "target_sensitivity": 0.95,
+  "device": "cpu",
+  "save_models": true,
+  "logistic_max_iter": 100000,
+  "logistic_tol": 0.0001,
+  "calibration_C": 1.0,
+  "protocol_version": "2026-10-20-original-completed-mice-v1",
+  "modalities": {
+    "Clinical_Only": "Clinical_Only.csv",
+    "T2": "T2.csv",
+    "T2_Clinical": "T2_Clinical.csv",
+    "T2_DWI-ADC": "T2_DWI-ADC.csv",
+    "T2_DWI-ADC_Clinical": "T2_DWI-ADC_Clinical.csv",
+    "T2_DWI-ADC_DCE": "T2_DWI-ADC_DCE.csv",
+    "T2_DWI-ADC_DCE_Clinical": "T2_DWI-ADC_DCE_Clinical.csv"
+  },
+  "clinical_features": [
+    "Age",
+    "PSA_Total",
+    "Prostate_Volume",
+    "PSA_Density",
+    "Weight_(Kg)",
+    "Height_(cm)"
+  ],
+  "derived_features": {
+    "PSA_Density": {
+      "numerator": "PSA_Total",
+      "denominator": "Prostate_Volume"
+    }
+  },
+  "notes": [
+    "Feature ranking uses only mean absolute coefficient/SHAP; frequency is descriptive.",
+    "All eligible predictor importances are retained before any diagnostic top15 truncation; true zeros are included in means.",
+    "Only mean absolute importance and alphabetical exact-tie order determine each outer-specific ranking. No frequency criterion or minimum eligibility count is used.",
+    "Outer CV uses the original 5 folds repeated 5 times with seed42; five held-out probabilities are averaged per record.",
+    "Clinical-only fixed feature counts are1 through6; other configurations are1 through15.",
+    "Each selector is fit on25 inner training subsets:5 folds repeated5 times within each outer training set.",
+    "Original inner-partition seed is42+1001+zero-based outer_split; corrected estimator seed conventions are retained and recorded.",
+    "Nine penalized balanced LR selector settings and three previously authorized final-fit modes are retained. XGBoost uses the corrected six paired selector/final settings; historical globally optimized XGBoost settings are not restored.",
+    "Any failed selector fit makes that selector ranking unavailable for the split. Unavailable fixed-k fits retain their requested identity; there is no k shrinking, candidate fallback, or partial-cohort AUC.",
+    "A fixed candidate requires25 successful outer fits and500 held-out predictions covering100 records five times to receive a cohort summary.",
+    "Each fixed-k representative is chosen by the AUC of record-mean probabilities, then higher average precision, lower Brier score, and lexicographic model label. This uses outer evaluation outcomes and is exploratory post-selection reporting.",
+    "Fixed-k compact predictions are raw. No previous selected-k calibrator or learned threshold is reused.",
+    "This retrospective reanalysis follows prior inspection of the same cohort. Conditional bootstrap intervals and descriptive DeLong results omit model-selection, retraining, and source uncertainty.",
+    "Original R mice3.19.0 PMM,m=5,maxit=20,seed42; PSA imputed using age,prostate volume,original csPCa column.",
+    "The original imputation csPCa variable has32positive patients; the model outcome remains15Gleason>=7 cases.",
+    "Primary analyses use original completed imputation1 before CV. No fitting or filling of an imputer occurs within CV.",
+    "Imputations2..5 are separate sensitivity datasets for fixed primary-selected procedures; they are not pooled as independent patients or Rubin inference.",
+    "All14all-feature procedures are rerun on current completed inputs with their existing nested hyperparameter selection.",
+    "Sensitivity includes complete-case refitting of93patients and matched baseline predictions on those same93patients.",
+    "Outcome-informed pre-CV imputation means held-out outcomes may have influenced preprocessing; CV estimates are exploratory and may be optimistic."
+  ],
+  "logistic_grid": [
+    {
+      "C": 0.1,
+      "l1_ratio": 0.0
+    },
+    {
+      "C": 0.1,
+      "l1_ratio": 0.5
+    },
+    {
+      "C": 0.1,
+      "l1_ratio": 1.0
+    },
+    {
+      "C": 0.3,
+      "l1_ratio": 0.0
+    },
+    {
+      "C": 0.3,
+      "l1_ratio": 0.5
+    },
+    {
+      "C": 0.3,
+      "l1_ratio": 1.0
+    },
+    {
+      "C": 0.5,
+      "l1_ratio": 0.0
+    },
+    {
+      "C": 0.5,
+      "l1_ratio": 0.5
+    },
+    {
+      "C": 0.5,
+      "l1_ratio": 1.0
+    }
+  ],
+  "xgboost_grid": [
+    {
+      "max_depth": 1,
+      "n_estimators": 100,
+      "learning_rate": 0.05,
+      "reg_lambda": 10.0,
+      "reg_alpha": 0.0,
+      "min_child_weight": 1.0,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8
+    },
+    {
+      "max_depth": 1,
+      "n_estimators": 300,
+      "learning_rate": 0.05,
+      "reg_lambda": 10.0,
+      "reg_alpha": 0.0,
+      "min_child_weight": 1.0,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8
+    },
+    {
+      "max_depth": 2,
+      "n_estimators": 100,
+      "learning_rate": 0.05,
+      "reg_lambda": 10.0,
+      "reg_alpha": 0.0,
+      "min_child_weight": 1.0,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8
+    },
+    {
+      "max_depth": 2,
+      "n_estimators": 300,
+      "learning_rate": 0.05,
+      "reg_lambda": 10.0,
+      "reg_alpha": 0.0,
+      "min_child_weight": 1.0,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8
+    },
+    {
+      "max_depth": 3,
+      "n_estimators": 100,
+      "learning_rate": 0.05,
+      "reg_lambda": 10.0,
+      "reg_alpha": 0.0,
+      "min_child_weight": 1.0,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8
+    },
+    {
+      "max_depth": 3,
+      "n_estimators": 300,
+      "learning_rate": 0.05,
+      "reg_lambda": 10.0,
+      "reg_alpha": 0.0,
+      "min_child_weight": 1.0,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8
+    }
+  ],
+  "comparison_plan": {
+    "fixed_k": "Combined-versus-clinical paired comparisons within algorithm and requested k, with actual clinical k disclosed; representatives were selected from outer results.",
+    "winner": "Best observed combined compact model versus matched-algorithm clinical reference, with selection scope and actual clinical k disclosed.",
+    "inference": "Nominal descriptive post-selection DeLong p-values and conditional confidence intervals; no confirmatory significance claims or inherited Holm12 correction.",
+    "decision_curves": "Exploratory raw-probability net benefit; no clinical utility claim."
+  },
+  "analysis_scope": {
+    "records": 100,
+    "events": 15,
+    "source_duplication": "Known duplicate source MRI pairs retained in the original analysis",
+    "encoders": "existing",
+    "interpretation": "Exploratory conditional reanalysis; source independence remains unresolved",
+    "feature_input": "fixed_original_held_out_encoder_vectors_reextracted",
+    "extension": "Restore original pre-CV MICE completed dataset1; rerun all models and downstream assessments",
+    "clinical_input": "Original MICE completion1; observed values preserved",
+    "missing_data": "Original MICE PMM included original csPCa column before CV; model endpoint remains Gleason>=7"
+  },
+  "logistic_weight_normalization": "max_one_equivalent_C",
+  "prediction_aggregation": {
+    "primary": "arithmetic_mean_of_five_held_out_probabilities_per_patient",
+    "secondary": "pooled_auc_per_repeat_and_descriptive_sample_sd_range",
+    "independent_record_count": 100,
+    "select_best_repeat": false
+  },
+  "compact_logistic_refit_modes": [
+    "penalized_balanced",
+    "unpenalized_balanced",
+    "unpenalized_unweighted"
+  ],
+  "unpenalized_lp_feasibility_tol": 1e-09,
+  "unpenalized_separation_tol": 1e-07,
+  "unpenalized_gradient_tol_multiplier": 10.0,
+  "unpenalized_gradient_tol_floor": 1e-07,
+  "control_reference_revision": "all_feature_controls",
+  "compact_evaluation": "fixed_k",
+  "fixed_k_max": 15,
+  "ranking_top_n": 15,
+  "ranking_zero_tolerance": 1e-06,
+  "fixed_k_seed_policy": "original_inner_partition_corrected_fit",
+  "outer_splits_file": "expected_outer_splits.json",
+  "fixed_k_policy": {
+    "requested_k": "1..15; Clinical_Only1..6",
+    "ranking_fit_count": 25,
+    "ranking_aggregation": [
+      "mean_absolute_importance_across_eligible_fits_descending",
+      "feature_name_ascending"
+    ],
+    "lr_zero_policy": "Include true zeros in inner importance averages; exclude aggregate mean absolute coefficient <=1e-6 from eligible ranked prefixes",
+    "xgboost_zero_policy": "Include true zeros in averages; allow zero-mean SHAP in eligible ranked prefixes",
+    "final_preprocessing": "Fixed completed original MICE dataset1; no imputer fitted inside CV; training-only LR standardization and exact ranked prefix; no second filtering",
+    "eligibility": "Existing finite-MLE, rank, separation, convergence and gradient checks for unpenalized refits; successful complete coverage required",
+    "selection": "Separate evaluation of every fixed candidate; per-k outer-AUC-selected representatives are explicitly exploratory",
+    "representative_ties": [
+      "auc_descending",
+      "average_precision_descending",
+      "brier_ascending",
+      "model_label_ascending"
+    ],
+    "fallback": null,
+    "calibration": null,
+    "clinical_reference": "At each requested k, highest available complete clinical k <=min(requested k,6), with actual k disclosed",
+    "ranking_denominator": "Fits where feature survives training-local preprocessing; filtered values unavailable, not zero-filled",
+    "frequency_role": "Descriptive only; never a ranking criterion, tie-break or eligibility threshold"
+  },
+  "missing_data_policy": "fixed_completed_mice",
+  "primary_imputation": 1,
+  "prior_comparison_revision": null,
+  "original_mice": {
+    "package": "mice",
+    "version": "3.19.0",
+    "method": "pmm",
+    "m": 5,
+    "maxit": 20,
+    "seed": 42,
+    "imputes": "PSA_Total",
+    "imputation_features": [
+      "Age",
+      "Prostate_Volume",
+      "csPCa"
+    ],
+    "derived": "PSA_Density=PSA_Total/Prostate_Volume",
+    "original_outcome_positive": 32,
+    "model_outcome_positive": 15,
+    "original_rows": 107,
+    "valid_patient_rows": 100,
+    "blank_metadata_rows_excluded": 7,
+    "completed_data_before_cv": true,
+    "uncertainty": "Precomputed completions; no Rubin-pooled primary inference"
+  },
+  "prior_nested_revision": null
+}
