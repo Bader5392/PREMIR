@@ -1,0 +1,26 @@
+# Python 3.10; versions used by the maintained scripts.
+# For GPU feature extraction, install the appropriate PyTorch 2.10.0 build first.
+
+# Modeling and statistical analysis
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.2
+scikit-learn==1.7.2
+xgboost==3.2.0
+joblib==1.5.3
+threadpoolctl==3.6.0
+matplotlib==3.10.8
+statsmodels==0.14.6
+python-docx==1.2.0
+Pillow==11.3.0
+
+# MRI preprocessing and feature extraction
+nibabel==5.3.3
+pydicom==3.0.1
+SimpleITK==2.5.3
+itk-elastix==0.25.2
+tqdm==4.67.3
+torch==2.10.0
+nnunetv2==2.6.4
+acvl-utils==0.2.5
+dynamic-network-architectures==0.4.3
