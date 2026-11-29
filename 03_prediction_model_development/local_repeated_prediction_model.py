@@ -356,7 +356,7 @@ def prepare_run(inputs, output, pirads=None, split_file=None, complete_case=Fals
             "Training-partition predictive mean matching for PSA using age and prostate volume only; fill missing PSA density only" if policy == "training_pmm" else
             "Complete-case observed clinical values; preserve PSA and PSA density exactly; no imputation")
             + "; logistic scaling fitted on each training partition; XGBoost uses raw feature values",
-        "partition_policy": "Five encoder-compatible restricted stratified outer folds repeated five times; 55 retained cases stay in their compatible encoder fold; 45 new cases are reassigned; five inner folds per outer fit; identical splits across procedures",
+        "partition_policy": "Five encoder-compatible restricted stratified outer folds repeated five times using supplied patient partitions; five inner folds per outer fit; identical splits across procedures",
         "cohort_standardization": False, "encoder_group_standardization": False,
         "encoder_scope": "Classifier validation conditional on audited fixed historical encoders and segmentation inputs; inner classifier tuning is conditional on the outer encoder. No nnU-Net retraining or newly invented training history.",
         "inner_partition_seed": "42 + 7919 + outer_split * 1009",

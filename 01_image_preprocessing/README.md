@@ -2,7 +2,7 @@
 
 These helpers convert, register and crop MRI and calculate whole-gland volume. Run commands from the repository root after installing its dependencies and `dcm2niix`. Input paths and output paths are supplied explicitly; original images, clinical records and reviewed masks are not included.
 
-## Local mpMRI
+## DICOM inputs
 
 Order: conversion → initial segmentation and mask review → DCE handling → registration → cropping. Series-name rules are acquisition-specific. Check sequence selection, temporal ordering, masks and alignment before feature extraction.
 
@@ -12,7 +12,7 @@ python 01_image_preprocessing/sequence_selection_conversion_registration/convert
 python 01_image_preprocessing/prostate_segmentation_volume_cropping/process_prostate.py prepare --source work/case001/nifti --dest work/segmentation/imagesTs
 ```
 
-Initial local whole-gland masks were produced using a separate PROMISE12-trained nnU-Net model, then reviewed and corrected when needed. This segmentation model is distinct from the fixed encoders used for deep-feature extraction. An equivalent command requires the separately supplied model folder, including its plans, dataset description and checkpoint:
+Generate an initial whole-gland mask with a separately supplied segmentation model, then review and correct it when needed. The segmentation model is distinct from the fixed encoders used for deep-feature extraction. Supply its model folder, plans, dataset description and checkpoint:
 
 ```bash
 nnUNetv2_predict_from_modelfolder -i work/segmentation/imagesTs -o work/segmentation/masks -m private/models/prostate_segmentation/nnUNetTrainer__nnUNetPlans__3d_fullres -f 0 -chk checkpoint_final.pth -device cuda
@@ -40,8 +40,6 @@ Registration compares diffusion alignment candidates, can share the DWI transfor
 
 Volume in mL is the number of nonzero anatomical mask voxels multiplied by voxel volume in mm³ and divided by 1,000. PSA density is PSA divided by this volume; BMI is observed weight in kg divided by squared height in metres. No missing clinical values are imputed.
 
-## PI-CAI
+## Existing NIfTI inputs
 
-PI-CAI begins with released NIfTI T2w, DWI and ADC images and supplied anatomical whole-gland masks; these are not lesion contours. Retain an explicit private mapping when adapting file names for these helpers. Skip local DICOM conversion, initial-mask generation and DCE processing. Registration, coverage checks and cropping must preserve usable gland coverage and matching image geometry. The released public masks were not manually corrected. No DCE channel or BMI value is manufactured for this cohort.
-
-The available nnU-Net weights and private study-specific selection/QC records are not included here, so this code alone is not a complete reconstruction of the original cohort.
+For existing T2w, DWI and ADC NIfTI images with anatomical whole-gland masks, skip DICOM conversion and initial-mask generation. Omit DCE processing when DCE is unavailable. Retain an explicit private mapping when adapting filenames. Registration, coverage checks and cropping must preserve usable gland coverage and matching image geometry. Anatomical gland masks are distinct from lesion contours.

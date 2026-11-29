@@ -1,12 +1,12 @@
 # Whole-gland deep-feature extraction
 
-`extract_features.py` applies existing nnU-Net v2 encoders with fixed weights. The locally trained encoders were reused; no nnU-Net retraining on the revised cohort or fine-tuning is performed by these scripts. Initial gland-mask generation is a separate step described in [preprocessing](../01_image_preprocessing/README.md).
+`extract_features.py` applies existing nnU-Net v2 encoders with fixed weights. These scripts perform inference without neural-network training or fine-tuning. Initial gland-mask generation is a separate step described in [preprocessing](../01_image_preprocessing/README.md).
 
 The captured layer is `encoder.stages.4.0.convs.1.conv`. For each of its 320 channels, the mean, maximum and population standard deviation are pooled within the supplied whole-gland ROI, yielding 960 features per input configuration. The ROI is mapped to the feature grid by nearest-neighbour interpolation; padding is excluded. Features describe whole-gland activations, not lesion-specific contours.
 
 ## Inputs and extraction manifest
 
-The local configurations are `T2` (one channel), `T2_DWI-ADC` (T2w, high-b DWI, ADC) and `T2_DWI-ADC_DCE` (those three plus early and peak DCE). PI-CAI uses the first two configurations only.
+The supported configurations are `T2` (one channel), `T2_DWI-ADC` (T2w, high-b DWI, ADC) and `T2_DWI-ADC_DCE` (those three plus early and peak DCE). Select configurations matching the available images and model checkpoints.
 
 Provide a private JSON manifest with this structure; expand the image/mask mappings to all patients and use the checkpoint's actual fold and membership records:
 
@@ -30,7 +30,7 @@ Provide a private JSON manifest with this structure; expand the image/mask mappi
 }
 ```
 
-`train_ids`/`test_ids` record encoder-training membership for the supplied cases, not classifier cross-validation partitions. Do not relabel unknown membership as held out. For genuinely external PI-CAI cases, `train_ids` is empty. Model folders require `plans.json`, `dataset.json` and `fold_<model_fold>/checkpoint_final.pth`. The example uses `fold_all`; change it only to the fold actually supplied. Each image list must contain the exact channel count and order for its configuration. The manifest shown is a schema illustration, not patient data or an executable example without the private inputs.
+`train_ids`/`test_ids` record encoder-training membership for the supplied cases, not classifier cross-validation partitions. Do not relabel unknown membership as held out. Use an empty `train_ids` list only for cases known not to have been used to train that encoder. Model folders require `plans.json`, `dataset.json` and `fold_<model_fold>/checkpoint_final.pth`. The example uses `fold_all`; change it only to the fold actually supplied. Each image list must contain the exact channel count and order for its configuration. The manifest shown is a schema illustration, not patient data or an executable example without the private inputs.
 
 ```bash
 python 02_deep_feature_extraction/extract_features.py --manifest private/extraction_manifest.json --output work/cache
@@ -40,24 +40,24 @@ Optional `--modality`, `--fold` and `--max-cases` arguments restrict a run. Comp
 
 ## Assemble complete-case feature tables
 
-`assemble_feature_tables.py` exports each encoder's features for the entire cohort. It validates identifiers, complete positive clinical values, binary outcomes and all 960 finite cached features. It preserves the numerical feature order used for modelling: all 320 means, then maxima, then population SDs. Column names retain modality, pooling statistic and zero-based channel. No imputation is performed.
+`assemble_feature_tables.py` exports each encoder's features for all supplied cases. It validates identifiers, complete positive clinical values, binary outcomes and all 960 finite cached features. It preserves the numerical feature order used for modelling: all 320 means, then maxima, then population SDs. Column names retain modality, pooling statistic and zero-based channel. No imputation is performed.
 
-The clinical CSV requires `patient_id,y,Age,PSA_Total,Prostate_Volume,PSA_Density` and additionally `BMI` locally. Derive volume from the anatomical whole-gland mask, PSA density from PSA/volume and BMI from observed weight/height before assembly. `y=1` denotes ISUP grade group ≥2. Extra input columns are not used as predictors.
+The clinical CSV requires `patient_id,y,Age,PSA_Total,Prostate_Volume,PSA_Density`. The fold-specific assembly mode additionally requires `BMI`; fixed-encoder mode uses exactly the four other clinical predictors. Derive volume from the anatomical whole-gland mask, PSA density from PSA/volume and BMI from observed weight/height before assembly. `y=1` denotes ISUP grade group ≥2. Extra input columns are not used as predictors.
 
-Local export:
+Fold-specific encoder export:
 
 ```bash
 python 02_deep_feature_extraction/assemble_feature_tables.py --clinical private/local_clinical.csv --cache-root work/local/cache --output work/local/features --clinical-features Age PSA_Total Prostate_Volume PSA_Density BMI --modalities T2 T2_DWI-ADC T2_DWI-ADC_DCE --encoder-folds 0 1 2 3 4 --outer-splits private/local/outer_splits.json
 ```
 
-The private outer-splits JSON must contain 25 ordered records, with `outer_split` 0–24, `repeat` 0–4, `fold` 0–4, explicit `encoder_context` 0–4, and `train_ids`/`test_ids`. Each record partitions the entire cohort; each patient is held out once per repetition. Preserve the actual encoder-compatible partitions and their context assignments. Encoder identity is never inferred from the split index.
+The private outer-splits JSON must contain 25 ordered records, with `outer_split` 0–24, `repeat` 0–4, `fold` 0–4, explicit `encoder_context` 0–4, and `train_ids`/`test_ids`. Each record partitions all supplied patients; each patient is held out once per repetition. Preserve the actual encoder-compatible partitions and their context assignments. Encoder identity is never inferred from the split index.
 
 The result includes `original_clinical.csv`, fifteen all-patient tables in `tables/outer_000/`–`outer_004/`, and a 25-record `outer_feature_manifest.json`. Each manifest record routes its `outer_split` through the supplied `encoder_context` to those existing tables, using paths relative to the manifest. No additional feature extraction or averaging is needed for repetitions. Use the matching encoder-specific table for both classifier training and testing within each outer partition. A patient vector from one encoder must not be combined with other patients' vectors from independently trained encoders into one common feature space. Equal channel numbers across different encoders do not identify the same learned signal.
 
-Public fixed-encoder export:
+Fixed-encoder export:
 
 ```bash
 python 02_deep_feature_extraction/assemble_feature_tables.py --clinical private/picai_clinical.csv --cache-root work/picai/cache --output work/picai/features --clinical-features Age PSA_Total Prostate_Volume PSA_Density --modalities T2 T2_DWI-ADC --encoder-folds 0 --fixed-encoder
 ```
 
-This produces `original_clinical.csv`, `T2.csv` and `T2_DWI-ADC.csv`, requiring exactly the four public clinical predictors and no DCE or BMI. Public assembly does not accept `--outer-splits`; the classifier handles its separate patient partitions while retaining one fixed encoder per configuration. In both modes, use a new output folder; existing assemblies are never overwritten. Exact reproduction still requires the original images, reviewed/supplied masks, fixed weights and private compatible partition records.
+This produces `original_clinical.csv`, `T2.csv` and `T2_DWI-ADC.csv`, requiring exactly four clinical predictors and no DCE or BMI. Fixed-encoder assembly does not accept `--outer-splits`; the classifier handles patient partitions while retaining one fixed encoder per configuration. In both modes, use a new output folder; existing assemblies are never overwritten. Reproducing an existing run requires its images, masks, fixed weights and compatible partition records.
