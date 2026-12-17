@@ -1,6 +1,6 @@
 # Classifier development
 
-The two standalone engines fit logistic regression and XGBoost using five repetitions of stratified nested five-fold cross-validation: 25 outer partitions, each with five inner folds. Path A uses all candidate inputs; Path B selects the feature count inside inner cross-validation (MRI-containing inputs: k = 1–15; clinical-only inputs: k = 1–5 or k = 1–4, matching the number of predictors). Both paths use the same 12-setting logistic and 16-setting XGBoost grids. Standardization for logistic regression, ranking, feature selection and tuning use training partitions only. XGBoost uses unscaled inputs. There is no imputation, PCA or correlation filtering.
+The two standalone engines fit logistic regression and XGBoost using five repetitions of stratified nested five-fold cross-validation: 25 outer partitions, each with five inner folds. Path A uses all candidate inputs; Path B selects the feature count inside inner cross-validation (MRI-containing inputs: k = 1–15; clinical-only inputs: k = 1–5 or k = 1–4, matching the number of predictors). Both paths use the same 12-setting logistic and 16-setting XGBoost grids. Standardization for logistic regression, ranking, feature selection and tuning use training partitions only. XGBoost uses unscaled inputs. There is no imputation, PCA or correlation filtering. Both classifiers are unweighted: logistic regression uses `class_weight=None` and the nominal grid C without weight rescaling; XGBoost uses `scale_pos_weight=1`. No sample weights or class resampling are used.
 
 ## Private inputs
 
@@ -31,9 +31,9 @@ python runs/local/code/prediction_model.py train --run runs/local --workers 5
 python runs/local/code/prediction_model.py verify --run runs/local
 ```
 
-## Fixed encoders: four clinical predictors
+## Five-encoder positional mean: four clinical predictors
 
-Use fixed T2w and T2w/DWI/ADC feature tables with four clinical predictors. Without `--split-file`, this engine generates five repetitions of patient-stratified five-fold outer cross-validation using seed 42. Reproducing an existing run also requires its original patient ordering and saved partitions. This profile omits DCE and BMI.
+Use T2w and T2w/DWI/ADC feature tables formed by the equal arithmetic mean of five separately pooled encoder vectors per configuration, with four clinical predictors. Perform this fixed, outcome-independent aggregation before classifier CV using `assemble_feature_tables.py --public-encoder-mean`. Each resulting table has 960 positions; channel indices across independently trained encoders are not aligned learned biomarkers. Without `--split-file`, this engine generates five repetitions of patient-stratified five-fold outer cross-validation using seed 42. Reproducing an existing run also requires its original patient ordering and saved partitions. This profile omits DCE and BMI.
 
 ```bash
 python 03_prediction_model_development/public_repeated_prediction_model.py prepare \

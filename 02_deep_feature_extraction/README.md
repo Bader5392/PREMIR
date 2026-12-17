@@ -42,7 +42,7 @@ Optional `--modality`, `--fold` and `--max-cases` arguments restrict a run. Comp
 
 `assemble_feature_tables.py` exports each encoder's features for all supplied cases. It validates identifiers, complete positive clinical values, binary outcomes and all 960 finite cached features. It preserves the numerical feature order used for modelling: all 320 means, then maxima, then population SDs. Column names retain modality, pooling statistic and zero-based channel. No imputation is performed.
 
-The clinical CSV requires `patient_id,y,Age,PSA_Total,Prostate_Volume,PSA_Density`. The fold-specific assembly mode additionally requires `BMI`; fixed-encoder mode uses exactly the four other clinical predictors. Derive volume from the anatomical whole-gland mask, PSA density from PSA/volume and BMI from observed weight/height before assembly. `y=1` denotes ISUP grade group ≥2. Extra input columns are not used as predictors.
+The clinical CSV requires `patient_id,y,Age,PSA_Total,Prostate_Volume,PSA_Density`. The fold-specific assembly mode additionally requires `BMI`; public positional-mean mode uses exactly the four other clinical predictors. Derive volume from the anatomical whole-gland mask, PSA density from PSA/volume and BMI from observed weight/height before assembly. `y=1` denotes ISUP grade group ≥2. Extra input columns are not used as predictors.
 
 Fold-specific encoder export:
 
@@ -54,10 +54,14 @@ The private outer-splits JSON must contain 25 ordered records, with `outer_split
 
 The result includes `original_clinical.csv`, fifteen all-patient tables in `tables/outer_000/`–`outer_004/`, and a 25-record `outer_feature_manifest.json`. Each manifest record routes its `outer_split` through the supplied `encoder_context` to those existing tables, using paths relative to the manifest. No additional feature extraction or averaging is needed for repetitions. Use the matching encoder-specific table for both classifier training and testing within each outer partition. A patient vector from one encoder must not be combined with other patients' vectors from independently trained encoders into one common feature space. Equal channel numbers across different encoders do not identify the same learned signal.
 
-Fixed-encoder export:
+PI-CAI five-encoder positional-mean export:
 
 ```bash
-python 02_deep_feature_extraction/assemble_feature_tables.py --clinical private/picai_clinical.csv --cache-root work/picai/cache --output work/picai/features --clinical-features Age PSA_Total Prostate_Volume PSA_Density --modalities T2 T2_DWI-ADC --encoder-folds 0 --fixed-encoder
+python 02_deep_feature_extraction/assemble_feature_tables.py --clinical private/picai_clinical.csv --cache-root work/picai/cache --output work/picai/features --clinical-features Age PSA_Total Prostate_Volume PSA_Density --modalities T2 T2_DWI-ADC --encoder-folds 0 1 2 3 4 --public-encoder-mean
 ```
 
-This produces `original_clinical.csv`, `T2.csv` and `T2_DWI-ADC.csv`, requiring exactly four clinical predictors and no DCE or BMI. Fixed-encoder assembly does not accept `--outer-splits`; the classifier handles patient partitions while retaining one fixed encoder per configuration. In both modes, use a new output folder; existing assemblies are never overwritten. Reproducing an existing run requires its images, masks, fixed weights and compatible partition records.
+The extraction manifest must include all five encoder records (folds 0–4) for each public configuration, with every public patient extracted by every encoder. The one-record JSON above illustrates one record only. Public cases must be known not to belong to any encoder's training set.
+
+This produces `original_clinical.csv`, `T2.csv` and `T2_DWI-ADC.csv`, requiring exactly four clinical predictors and no DCE or BMI. Each encoder first supplies its own 960 pooled positions. The assembler converts these to float64 and takes their equal arithmetic mean over the five encoders, producing 960 positions per patient and configuration before classifier CV. This is a mean of separately pooled vectors, not weight averaging, feature-map averaging or prediction averaging. Matching indices across independent encoders remain unaligned learned signals; the positional mean is not an aligned biomarker. Fewer than five encoder caches are rejected. The assembly manifest records every contributing cache hash and the aggregation method.
+
+Public positional-mean assembly does not accept `--outer-splits`; the classifier handles ordinary patient-stratified partitions using the resulting fixed mean tables. In both modes, use a new output folder; existing assemblies are never overwritten. Reproducing an existing run requires its images, masks, fixed weights and compatible partition records.

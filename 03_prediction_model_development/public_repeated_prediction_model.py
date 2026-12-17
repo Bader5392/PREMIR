@@ -46,7 +46,7 @@ from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 import xgboost as xgb
 
-ENGINE_VERSION = "premier_public_repeated_nested_complete_v1"
+ENGINE_VERSION = "premier_public_repeated_nested_complete_v1_unweighted_20261130"
 MISSING_POLICIES = {"training_median", "training_pmm", "complete_case"}
 CLINICAL = ["Age", "PSA_Total", "Prostate_Volume", "PSA_Density",
             "Weight_(Kg)", "Height_(cm)", "BMI"]
@@ -315,7 +315,7 @@ def prepare_run(inputs, output, pirads=None, split_file=None, complete_case=Fals
                 atomic_csv(run / relative, output_frame)
                 outer_files[str(outer)][name] = relative
     logistic_grid, xgboost_grid = compact_grids()
-    config = {"protocol_version": ENGINE_VERSION, "created_utc": datetime.now(timezone.utc).isoformat(),
+    config = {"class_weighting": "none", "protocol_version": ENGINE_VERSION, "created_utc": datetime.now(timezone.utc).isoformat(),
         "datasets": specifications, "algorithms": ["logistic", "xgboost"], "seed": 42,
         "outer_folds": 5, "outer_repeats": 5, "inner_folds": 5, "inner_repeats": 1,
         "outer_splits_file": "data/expected_outer_splits.json", "input_manifest_file": "audit/input_manifest.json",
@@ -328,11 +328,11 @@ def prepare_run(inputs, output, pirads=None, split_file=None, complete_case=Fals
         "logistic_grid": logistic_grid,
         "xgboost_grid": xgboost_grid, "logistic_max_iter": 100000,
         "logistic_tol": 1e-4, "classification_threshold": 0.5,
-        "logistic_fixed": {"solver": "saga", "penalty": "elasticnet", "class_weight": "balanced",
+        "logistic_fixed": {"solver": "saga", "penalty": "elasticnet", "class_weight": None,
             "max_iter": 100000, "tol": 1e-4,
-            "numerical_weight_rescaling": "Class weights divided by their maximum and C multiplied by the same factor; equivalent balanced penalized objective"},
+            "numerical_weight_rescaling": "none; nominal grid C is used directly"},
         "xgboost_fixed": {"objective": "binary:logistic", "eval_metric": "logloss", "tree_method": "hist",
-            "device": "cpu", "n_jobs": 1, "scale_pos_weight": "Training negatives / training positives",
+            "device": "cpu", "n_jobs": 1, "scale_pos_weight": 1.0,
             "learning_rate": 0.05, "reg_alpha": 0.0, "subsample": 1.0, "colsample_bytree": 1.0},
         "path_A": "All original inputs; classifier hyperparameters selected within five inner folds",
         "path_B": "Feature count and matching ranking/classifier settings selected within the same five inner folds",
@@ -362,6 +362,8 @@ def prepare_run(inputs, output, pirads=None, split_file=None, complete_case=Fals
         "inner_partition_seed": "42 + 7919 + outer_split * 1009",
         "inner_estimator_seed": "42 + 7919 + outer_split * 1009 + inner_split * 101",
         "outer_estimator_seed": "42 + 200003 + outer_split * 1009",
+        "reporting": "Arithmetic mean of individual outer-test metrics; paired Path B minus Path A effects; no patient-probability averaging",
+        "uncertainty": "Approximate corrected-resampled t intervals accounting for overlapping folds; not independent validation datasets",
         "known_limitations": ["Classifier validation is conditional on supplied feature tables; upstream imaging preprocessing and encoder training require separate validation"],
         "software": versions()}
     atomic_json(run / "protocol.json", config)
@@ -379,6 +381,7 @@ def prepare_run(inputs, output, pirads=None, split_file=None, complete_case=Fals
 def load_context(run):
     root = Path(run).resolve()
     config = json.loads((root / "protocol.json").read_text())
+    require(config.get("class_weighting") == "none" and config["logistic_fixed"]["class_weight"] is None and config["xgboost_fixed"]["scale_pos_weight"] == 1.0, "Unweighted protocol metadata changed")
     manifest_path = root / config["input_manifest_file"]
     manifest = json.loads(manifest_path.read_text())
     require(manifest["protocol_sha256"] == sha256(root / "protocol.json"), "Protocol changed")
@@ -604,28 +607,27 @@ def fit_preprocessor(X, algorithm, config=None):
 def model_spec(algorithm, params, y, seed, config):
     counts = np.bincount(y, minlength=2)
     require((counts > 0).all(), "Both outcome classes are required in training")
+    require(config.get("class_weighting") == "none", "This engine requires unweighted fitting")
     if algorithm == "logistic":
         require(set(params) == {"C", "l1_ratio"}, "Unsupported logistic hyperparameter")
-        balanced = len(y) / (2 * counts)
-        divisor = float(balanced.max())
-        weights = {index: float(value / divisor) for index, value in enumerate(balanced)}
         estimator = LogisticRegression(penalty="elasticnet", solver="saga",
-            C=float(params["C"]) * divisor, l1_ratio=float(params["l1_ratio"]),
-            class_weight=weights, random_state=seed,
+            C=float(params["C"]), l1_ratio=float(params["l1_ratio"]),
+            class_weight=None, random_state=seed,
             max_iter=int(config.get("logistic_max_iter", 100000)),
             tol=float(config.get("logistic_tol", 1e-4)))
-        specification = {"nominal_C": float(params["C"]), "effective_C": float(params["C"]) * divisor,
-                         "balanced_weights": balanced.tolist(), "effective_weights": weights,
-                         "weight_divisor": divisor, "objective_equivalent_to_nominal_balanced": True}
+        specification = {"nominal_C": float(params["C"]), "effective_C": float(params["C"]),
+                         "class_weight": None, "weight_divisor": 1.0,
+                         "sample_weight_used": False, "class_weighting": "none"}
     else:
         require(not set(params).intersection({"scale_pos_weight", "n_jobs", "random_state", "device", "tree_method"}),
                 "Grid overrides a controlled XGBoost setting")
-        ratio = float(counts[0] / counts[1])
         estimator = xgb.XGBClassifier(objective="binary:logistic", eval_metric="logloss",
             tree_method="hist", n_jobs=1, random_state=seed, device="cpu", verbosity=0,
-            scale_pos_weight=ratio, **params)
-        specification = {"scale_pos_weight": ratio}
+            scale_pos_weight=1.0, **params)
+        specification = {"scale_pos_weight": 1.0, "sample_weight_used": False,
+                         "class_weighting": "none"}
     return estimator, specification
+
 
 
 def fit_estimator(algorithm, params, values, y, seed, config):
@@ -1059,7 +1061,7 @@ def main(argv=None):
     parser.add_argument("--run", type=Path, default=Path("runs/primary"))
     parser.add_argument("--inputs", type=Path, help="Prepare: directory with observed clinical and imaging feature CSVs")
     parser.add_argument("--pirads", type=Path, help="Prepare: optional patient_id,pirads comparison CSV")
-    parser.add_argument("--split-file", type=Path, help="Prepare: optional 25 patient-level outer partitions; otherwise stratified with seed 42")
+    parser.add_argument("--split-file", type=Path, help="Prepare: optional five patient-level outer partitions; otherwise stratified with seed 42")
     parser.add_argument("--complete-case", action="store_true", help="Compatibility flag: revised inputs must already contain complete clinical records")
     parser.add_argument("--pmm-draw", type=int, choices=range(1, 6), help=argparse.SUPPRESS)
     parser.add_argument("--clinical-features", nargs="+", choices=CLINICAL,

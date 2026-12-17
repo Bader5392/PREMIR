@@ -1,6 +1,6 @@
 # Classifier configurations
 
-`local.json` and `pi_cai.json` are read by `../run_model_development.py` to choose the classifier engine, clinical predictors and MRI configurations during preparation. Each uses five repetitions of five outer folds and five inner folds, with no imputation.
+`local.json` and `pi_cai.json` are read by `../run_model_development.py` to choose the classifier engine, clinical predictors and MRI configurations during preparation. Each uses five repetitions of five outer folds and five inner folds, with no imputation, class weighting, sample weighting or resampling. Logistic C remains the nominal grid value and XGBoost scale_pos_weight is 1. PI-CAI tables must contain five-encoder positional means; local tables remain encoder-specific.
 
 `hyperparameter_grid.json` records the common 12-setting logistic regression and 16-setting XGBoost grids and fixed estimator settings. It documents the settings implemented in each engine; editing this reference file does not change an engine. The generated run `protocol.json` is the authoritative frozen configuration for that run.
 

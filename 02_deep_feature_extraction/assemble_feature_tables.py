@@ -133,14 +133,14 @@ def assemble(args: argparse.Namespace) -> None:
     folds = args.encoder_folds
     if len(folds) != len(set(folds)) or any(f < 0 for f in folds):
         raise ValueError("Encoder folds must be unique nonnegative integers")
-    if args.fixed_encoder and len(folds) != 1:
-        raise ValueError("Fixed-encoder mode requires exactly one encoder fold")
-    required_clinical = set(SHARED_CLINICAL) | (set() if args.fixed_encoder else {"BMI"})
+    if args.public_encoder_mean and len(folds) != 5:
+        raise ValueError("Public positional-mean mode requires exactly five distinct encoder folds")
+    required_clinical = set(SHARED_CLINICAL) | (set() if args.public_encoder_mean else {"BMI"})
     if set(args.clinical_features) != required_clinical:
         raise ValueError("Use all five local clinical predictors or exactly the four public predictors")
-    if args.fixed_encoder:
+    if args.public_encoder_mean:
         if args.outer_splits is not None:
-            raise ValueError("Public fixed-encoder assembly does not accept --outer-splits")
+            raise ValueError("Public positional-mean assembly does not accept --outer-splits")
         outer_splits = None
     else:
         if args.outer_splits is None:
@@ -148,14 +148,15 @@ def assemble(args: argparse.Namespace) -> None:
         outer_splits = read_outer_splits(args.outer_splits, clinical, folds)
     if len(args.modalities) != len(set(args.modalities)):
         raise ValueError("Modalities must be unique")
-    if args.fixed_encoder and "T2_DWI-ADC_DCE" in args.modalities:
-        raise ValueError("The public fixed-encoder workflow has no DCE inputs")
+    if args.public_encoder_mean and "T2_DWI-ADC_DCE" in args.modalities:
+        raise ValueError("The public positional-mean workflow has no DCE inputs")
     output = args.output.resolve()
     if output.exists():
         raise FileExistsError("Choose a new output directory; existing assemblies are never replaced")
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=f".{output.name}_", dir=output.parent))
     evidence, features_by_encoder = {}, {}
+    public_vectors = {modality: [] for modality in args.modalities}
     try:
         clinical.to_csv(temporary / "original_clinical.csv", index=False, float_format="%.17g")
         for fold in folds:
@@ -163,25 +164,37 @@ def assemble(args: argparse.Namespace) -> None:
             for modality in args.modalities:
                 cache = args.cache_root / modality / f"outer_{fold:03d}"
                 values, provenance = load_vectors(
-                    cache, clinical.patient_id.tolist(), external=args.fixed_encoder
+                    cache, clinical.patient_id.tolist(), external=args.public_encoder_mean
                 )
                 names = [
                     f"{modality}_bottleneck_{stat}_channel_{channel:03d}"
                     for stat in ("avg", "max", "std") for channel in range(CHANNELS)
                 ]
+                evidence[f"{modality}/outer_{fold:03d}"] = provenance
+                if args.public_encoder_mean:
+                    public_vectors[modality].append(values)
+                    continue
                 frame = pd.DataFrame(values, columns=names)
                 frame.insert(0, "y", clinical.y.to_numpy())
                 frame.insert(0, "patient_id", clinical.patient_id.to_numpy())
-                relative = Path(f"{modality}.csv") if args.fixed_encoder else (
-                    Path("tables") / f"outer_{fold:03d}" / f"{modality}.csv"
-                )
+                relative = Path("tables") / f"outer_{fold:03d}" / f"{modality}.csv"
                 target = temporary / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 frame.to_csv(target, index=False, float_format="%.17g")
                 features[modality] = str(relative)
-                evidence[f"{modality}/outer_{fold:03d}"] = provenance
             features_by_encoder[fold] = features
-        if not args.fixed_encoder:
+        if args.public_encoder_mean:
+            for modality, vectors in public_vectors.items():
+                # Match the saved analysis: patients x encoders x positions,
+                # converted to float64 before taking the equal encoder mean.
+                values = np.stack(vectors, axis=1).astype(np.float64).mean(axis=1)
+                names = [f"{modality}_bottleneck_{stat}_channel_{channel:03d}"
+                         for stat in ("avg", "max", "std") for channel in range(CHANNELS)]
+                frame = pd.DataFrame(values, columns=names)
+                frame.insert(0, "y", clinical.y.to_numpy())
+                frame.insert(0, "patient_id", clinical.patient_id.to_numpy())
+                frame.to_csv(temporary / f"{modality}.csv", index=False, float_format="%.17g")
+        else:
             routing = [{"outer_split": row["outer_split"],
                         "encoder_context": row["encoder_context"],
                         "features": features_by_encoder[row["encoder_context"]]}
@@ -192,7 +205,10 @@ def assemble(args: argparse.Namespace) -> None:
         manifest = {
             "status": "complete", "n_patients": len(clinical),
             "clinical_features": args.clinical_features, "modalities": args.modalities,
-            "encoder_folds": folds, "fixed_external_encoder": args.fixed_encoder,
+            "encoder_folds": folds, "fixed_external_encoders": args.public_encoder_mean,
+            "aggregation": ("equal arithmetic mean of five separately pooled 960-position vectors"
+                            if args.public_encoder_mean else "separate encoder-specific tables"),
+            "channel_interpretation": "Equal channel indices across independent encoders are unaligned learned signals",
             "clinical_sha256": sha256(args.clinical), "assembler_sha256": sha256(Path(__file__)),
             "outer_splits_sha256": sha256(args.outer_splits) if outer_splits is not None else None,
             "feature_order": "mean channels 000-319, max channels 000-319, population SD channels 000-319",
@@ -216,7 +232,8 @@ def main() -> None:
     parser.add_argument("--clinical-features", nargs="+", default=[*SHARED_CLINICAL, "BMI"])
     parser.add_argument("--modalities", nargs="+", choices=MODALITIES, default=list(MODALITIES))
     parser.add_argument("--encoder-folds", nargs="+", type=int, default=list(range(5)))
-    parser.add_argument("--fixed-encoder", action="store_true", help="Export public fixed-encoder tables")
+    parser.add_argument("--public-encoder-mean", action="store_true",
+                        help="Export the equal positional mean of exactly five fixed public encoders")
     parser.add_argument("--outer-splits", type=Path,
                         help="Local-only private 25-record partitions with explicit encoder_context")
     args = parser.parse_args()

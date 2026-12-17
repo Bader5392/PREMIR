@@ -8,6 +8,8 @@ Code for MRI preprocessing, whole-gland nnU-Net deep-feature extraction, and pre
 | [2. Deep-feature extraction](02_deep_feature_extraction/README.md) | Fixed nnU-Net inference, whole-gland pooling and feature-table preparation. |
 | [3. Prediction modelling](03_prediction_model_development/README.md) | Repeated nested cross-validation, feature selection, classifier training and saved-model verification. |
 
+The current classifier engines use **no class or sample weighting**: logistic regression uses `class_weight=None` and nominal grid C; XGBoost uses `scale_pos_weight=1`. PI-CAI uses the equal positional mean of five fixed encoder vectors per MRI configuration. See [release provenance](REPRODUCIBILITY.md).
+
 ## Reproducibility scope
 
 This repository contains the executable code, configuration templates and dependency specifications needed to reproduce the computational workflow when compatible private inputs and model weights are supplied. It intentionally excludes cohort records, patient-level metadata, images, masks, feature tables, trained weights, fitted models, predictions, numerical results and post-training statistical-analysis or publication-generation code.

@@ -26,7 +26,8 @@ def main(argv=None):
         root = Path(__file__).resolve().parent
         profile_name = "local.json" if args.cohort == "local" else "pi_cai.json"
         profile = json.loads((root / "configurations" / profile_name).read_text())
-        if (profile.get("schema_version") != 1 or profile.get("imputation") is not False
+        if (profile.get("schema_version") != 1 or profile.get("imputation") is not False or profile.get("class_weighting") != "none"
+                or profile.get("sample_weight_used") is not False
                 or tuple(profile.get(k) for k in ("outer_folds", "outer_repeats", "inner_folds", "inner_repeats")) != (5, 5, 5, 1)):
             parser.error("Unsupported cohort configuration")
         if profile["split_file_required"] and args.split_file is None:
