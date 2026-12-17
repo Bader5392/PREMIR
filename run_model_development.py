@@ -16,6 +16,7 @@ def main(argv=None):
     parser.add_argument("--run", type=Path, required=True, help="New preparation or existing frozen run")
     parser.add_argument("--split-file", type=Path, help="Prepare: private 25-split patient partition JSON")
     parser.add_argument("--outer-feature-manifest", type=Path, help="Prepare local: private 25-record feature manifest")
+    parser.add_argument("--provenance-manifest", type=Path, help="Prepare: private source/cohort/encoder provenance JSON")
     parser.add_argument("--workers", type=int, default=5, help="Train: parallel outer jobs")
     args = parser.parse_args(argv)
     if args.workers < 1:
@@ -47,8 +48,10 @@ def main(argv=None):
             command += ["--split-file", str(args.split_file.resolve())]
         if args.outer_feature_manifest is not None:
             command += ["--outer-feature-manifest", str(args.outer_feature_manifest.resolve())]
+        if args.provenance_manifest is not None:
+            command += ["--provenance-manifest", str(args.provenance_manifest.resolve())]
     else:
-        if any(value is not None for value in (args.cohort, args.inputs, args.split_file, args.outer_feature_manifest)):
+        if any(value is not None for value in (args.cohort, args.inputs, args.split_file, args.outer_feature_manifest, args.provenance_manifest)):
             parser.error("cohort and input options apply only to prepare; later commands use the frozen run")
         engine = args.run.resolve() / "code" / "prediction_model.py"
         if not engine.is_file():

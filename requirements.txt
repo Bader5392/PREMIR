@@ -8,6 +8,7 @@ SimpleITK==2.5.3
 itk-elastix==0.25.2
 tqdm==4.67.3
 torch==2.10.0
+# Release runtime pin; original feature-training nnU-Net point release was not retained.
 nnunetv2==2.6.4
 acvl-utils==0.2.5
 dynamic-network-architectures==0.4.3

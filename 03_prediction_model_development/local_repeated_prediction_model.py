@@ -1,12 +1,12 @@
 """Patient-stratified nested classifier development with fixed encoder features.
 
 Commands: prepare, validate, train, summarize, verify, predict.
-This extension uses five restricted outer repetitions, five folds per repetition and five inner folds.
+The local profile uses 25 supplied encoder-compatible outer splits and five inner folds per split.
 Feature selection, scaling, hyperparameters and k are learned within classifier
 training partitions. Clinical values are complete and no imputer is fitted.
 Local feature coordinates may differ between outer encoders; each outer job uses
 one internally consistent feature table for its training and test patients.
-Historical encoder and segmentation provenance limitations remain explicit.
+Encoder provenance and outer-split assignments come from the supplied private manifests.
 Previous runs must be archived before replacement. Checkpoints are hash-guarded.
 """
 from __future__ import annotations
@@ -46,11 +46,11 @@ from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 import xgboost as xgb
 
-ENGINE_VERSION = "premier_restricted_repeated_nested_complete_v1_unweighted_20261130"
-MISSING_POLICIES = {"training_median", "training_pmm", "complete_case"}
+ENGINE_VERSION = "premir_local_complete_case_unweighted_release_20261217"
+MISSING_POLICIES = {"complete_case"}
 CLINICAL = ["Age", "PSA_Total", "Prostate_Volume", "PSA_Density",
             "Weight_(Kg)", "Height_(cm)", "BMI"]
-DEFAULT_CLINICAL = ["Age", "PSA_Total", "Prostate_Volume", "PSA_Density"]
+DEFAULT_CLINICAL = ["Age", "PSA_Total", "Prostate_Volume", "PSA_Density", "BMI"]
 CONTEXT = None
 IMAGING = ["T2", "T2_DWI-ADC", "T2_DWI-ADC_DCE"]
 MODALITIES = ["Clinical_Only", "T2", "T2_Clinical", "T2_DWI-ADC",
@@ -145,7 +145,7 @@ def checked_clinical(path, clinical_features=None):
     clinical_features = list(clinical_features or DEFAULT_CLINICAL)
     require(len(clinical_features) == len(set(clinical_features))
             and set(clinical_features).issubset(CLINICAL), "Unsupported clinical predictor profile")
-    require(set(DEFAULT_CLINICAL).issubset(clinical_features), "The four shared clinical predictors are required")
+    require(set(DEFAULT_CLINICAL).issubset(clinical_features), "The configured cohort clinical predictors are required")
     frame = read_inputs(path)
     require({"patient_id", "y", *clinical_features}.issubset(frame.columns), "Selected clinical columns are missing")
     require(frame.patient_id.notna().all() and frame.patient_id.is_unique
@@ -199,6 +199,8 @@ def outer_assignments(original, split_file=None, repeats=1):
 def prepare_run(inputs, output, pirads=None, split_file=None, complete_case=False, pmm_draw=None,
                 clinical_features=None, imaging_modalities=None, include_modalities=None,
                 outer_feature_manifest=None, provenance_manifest=None, analysis_label=None):
+    require(split_file is not None, "Local preparation requires a supplied 25-split encoder-compatible manifest")
+    require(outer_feature_manifest is not None, "Local preparation requires matching encoder-specific feature tables")
     source, run = Path(inputs).resolve(), Path(output).resolve()
     require(not (run / "protocol.json").exists() and all(not (run / name).exists()
             or not any((run / name).iterdir()) for name in ["source", "data", "code", "checkpoints", "results"]),
@@ -352,13 +354,15 @@ def prepare_run(inputs, output, pirads=None, split_file=None, complete_case=Fals
             "imputed_variable": None, "preserve_observed_values": True,
             "density": "Use the input density derived from observed PSA and prostate volume; no imputation"},
         "cohort_n": len(clinical), "cohort_events": int(clinical.y.sum()), "original_cohort_n": len(original),
-        "preprocessing": ("Training-partition median PSA; fill missing PSA density only; preserve observed values" if policy == "training_median" else
-            "Training-partition predictive mean matching for PSA using age and prostate volume only; fill missing PSA density only" if policy == "training_pmm" else
-            "Complete-case observed clinical values; preserve PSA and PSA density exactly; no imputation")
-            + "; logistic scaling fitted on each training partition; XGBoost uses raw feature values",
-        "partition_policy": "Five encoder-compatible restricted stratified outer folds repeated five times; 55 retained cases stay in their compatible encoder fold; 45 new cases are reassigned; five inner folds per outer fit; identical splits across procedures",
+        "preprocessing": "Complete-case observed clinical values; preserve PSA and PSA density exactly; no imputation; logistic scaling fitted on each training partition; XGBoost uses raw feature values",
+        "partition_policy": ("Five patient-stratified outer folds repeated five times from the supplied split manifest; assignments preserved; five stratified inner folds per outer fit; identical splits across procedures" if split_file else
+            "Five patient-stratified outer folds repeated five times with seed 42; five stratified inner folds per outer fit; identical splits across procedures"),
+        "partition_source": {"type": "supplied_manifest" if split_file else "generated_stratified",
+            "manifest_sha256": sha256(Path(split_file)) if split_file else None,
+            "n_outer_splits": len(splits), "cohort_n": len(clinical),
+            "encoder_specific_features": bool(outer_files)},
         "cohort_standardization": False, "encoder_group_standardization": False,
-        "encoder_scope": "Classifier validation conditional on audited fixed historical encoders and segmentation inputs; inner classifier tuning is conditional on the outer encoder. No nnU-Net retraining or newly invented training history.",
+        "encoder_scope": "Classifier validation conditional on the supplied fixed encoders and segmentation inputs; inner classifier tuning uses the matching outer encoder. Encoder training memberships must be established from the supplied model records; no neural-network training occurs in this classifier engine.",
         "inner_partition_seed": "42 + 7919 + outer_split * 1009",
         "inner_estimator_seed": "42 + 7919 + outer_split * 1009 + inner_split * 101",
         "outer_estimator_seed": "42 + 200003 + outer_split * 1009",
@@ -510,91 +514,27 @@ def freeze_run(context):
 
 def input_stage(config):
     return ("outer_specific_" if config["encoder_coordinates_vary_by_outer_split"] else "fixed_") + \
-        "historical_encoder_features_plus_complete_observed_clinical"
-
-
-def fit_pmm(X, draw):
-    """One training-only Bayesian predictive-mean-matching draw for PSA.
-
-    Only age, volume and observed PSA are accepted; no outcome is available here.
-    Five independently seeded runs assess imputation sensitivity. With one
-    genuinely missing variable, iterative chained-equation updates are unnecessary.
-    """
-    predictors = X[["Age", "Prostate_Volume"]].to_numpy(float)
-    target = X.PSA_Total.to_numpy(float)
-    observed = np.isfinite(target)
-    require(observed.sum() > 3 and np.isfinite(predictors).all(), "Insufficient PMM training data")
-    center, scale = predictors.mean(axis=0), predictors.std(axis=0)
-    require((scale > 0).all(), "PMM requires variation in age and prostate volume within the training partition")
-    scale[scale == 0] = 1.
-    design = np.column_stack([np.ones(len(X)), (predictors-center)/scale])
-    z, values = design[observed], target[observed]
-    cross = z.T @ z
-    inverse = np.linalg.inv(cross + np.diag(np.diag(cross))*1e-5)
-    beta = inverse @ z.T @ values
-    identity = np.column_stack([predictors, target]).astype('<f8').tobytes()
-    seed = int.from_bytes(hashlib.sha256(identity + ("42:"+str(draw)).encode()).digest()[:8], 'little')
-    rng = np.random.default_rng(seed)
-    residual_ss = float(np.sum((values-z@beta)**2))
-    sigma = np.sqrt(residual_ss/rng.chisquare(len(values)-z.shape[1]))
-    drawn_beta = beta + sigma * np.linalg.cholesky(inverse) @ rng.normal(size=z.shape[1])
-    return {"center": center.tolist(), "scale": scale.tolist(), "beta_draw": drawn_beta.tolist(),
-            "donor_predictions": (z@beta).tolist(), "donor_values": values.tolist(),
-            "training_donor_indices": X.index[observed].tolist(), "seed": seed, "draw": draw,
-            "donors": min(5, len(values)), "predictors": ["Age", "Prostate_Volume"], "outcome_used": False}
-
-
-def apply_pmm(state, predictors):
-    predictors = np.asarray(predictors, float)
-    design = np.column_stack([np.ones(len(predictors)),
-                              (predictors-np.asarray(state['center']))/np.asarray(state['scale'])])
-    predicted = design @ np.asarray(state['beta_draw'])
-    donors, values = np.asarray(state['donor_predictions']), np.asarray(state['donor_values'])
-    result = []
-    for row, estimate in zip(predictors, predicted):
-        closest = np.argsort(np.abs(donors-estimate), kind='stable')[:state['donors']]
-        key = str(state['seed']).encode()+np.asarray(row, dtype='<f8').tobytes()
-        seed = int.from_bytes(hashlib.sha256(key).digest()[:8], 'little')
-        index = np.random.default_rng(seed).integers(len(closest))
-        result.append(values[closest[index]])
-    return np.asarray(result)
+        "fixed_encoder_features_plus_complete_observed_clinical"
 
 
 def transform_inputs(preprocessor, X):
     require(list(X.columns) == preprocessor["feature_names"], "Prediction predictor order differs from fitted model")
+    require(preprocessor.get("missing_data_policy", "complete_case") == "complete_case",
+            "Only complete-case inputs are supported; use the original frozen engine for older protocols")
     values = X.to_numpy(float, copy=True)
-    names = preprocessor["feature_names"]
-    policy = preprocessor.get("missing_data_policy", "training_median")
-    require(policy in MISSING_POLICIES, "Unknown fitted missing-data policy")
-    if preprocessor["clinical_present"] and policy in {"training_median", "training_pmm"}:
-        psa = names.index("PSA_Total")
-        missing = np.isnan(values[:, psa])
-        if policy == "training_median":
-            values[missing, psa] = preprocessor["psa_training_median"]
-        else:
-            values[missing, psa] = apply_pmm(preprocessor["pmm"], X.loc[missing, ["Age", "Prostate_Volume"]])
-        volume = values[:, names.index("Prostate_Volume")]
-        require(np.isfinite(volume).all() and (volume > 0).all(), "Invalid prostate volume")
-        density = names.index("PSA_Density")
-        missing_density = np.isnan(values[:, density])
-        values[missing_density, density] = values[missing_density, psa] / volume[missing_density]
-    require(np.isfinite(values).all(), "Nonfinite model input after clinical preprocessing")
+    require(np.isfinite(values).all(), "Model inputs must be complete and finite; no imputation is permitted")
     scaler = preprocessor.get("scaler")
     return values if scaler is None else scaler.transform(values)
 
 
 def fit_preprocessor(X, algorithm, config=None):
-    policy = (config or {}).get("missing_data_policy", "training_median")
-    require(policy in MISSING_POLICIES, "Unknown missing-data policy")
+    policy = (config or {}).get("missing_data_policy", "complete_case")
+    require(policy == "complete_case", "Only the manuscript complete-case protocol is supported")
     clinical_present = "PSA_Total" in X.columns
-    median = float(X.PSA_Total.median()) if clinical_present and policy == "training_median" else None
-    require(median is None or np.isfinite(median), "PSA is entirely missing in a training subset")
     preprocessor = {"feature_names": list(X.columns), "clinical_present": clinical_present,
-                    "psa_training_median": median, "scaler": None, "missing_data_policy": policy,
-                    "imputation_fitted": clinical_present and policy in {"training_median", "training_pmm"},
-                    "pmm": fit_pmm(X, config['pmm_draw']) if clinical_present and policy == "training_pmm" else None,
-                    "psa_density_rule": ("Fill missing PSA_Density only as PSA_Total / Prostate_Volume; preserve observed values" if policy in {"training_median", "training_pmm"}
-                                         else "Preserve stored observed/completed PSA_Density exactly"),
+                    "psa_training_median": None, "scaler": None, "missing_data_policy": policy,
+                    "imputation_fitted": False, "pmm": None,
+                    "psa_density_rule": "Preserve observed PSA_Density exactly",
                     "mri_transform": "raw_frozen_encoder_features; no cohort-level standardization"}
     values = transform_inputs(preprocessor, X)
     if algorithm == "logistic":
@@ -1047,7 +987,7 @@ def verify_saved(context):
     report = {"verified_jobs": verified, "verified_procedures": 2 * verified, "checked_inner_fit_records": checked_inner,
         "max_saved_prediction_error": max_error, "selection_uses_inner_scores_only": True,
         "fitted_scaling_matches_training_only_fit": True,
-        "imputation_fitted_within_cv": context["config"]["missing_data_policy"] in {"training_median", "training_pmm"},
+        "imputation_fitted_within_cv": False,
         "upstream_limitations_remain": True,
         "scenario": context["config"]["scenario"], "missing_data_policy": context["config"]["missing_data_policy"],
         "observed_clinical_values_preserved": True}
@@ -1061,7 +1001,7 @@ def main(argv=None):
     parser.add_argument("--run", type=Path, default=Path("runs/primary"))
     parser.add_argument("--inputs", type=Path, help="Prepare: directory with observed clinical and imaging feature CSVs")
     parser.add_argument("--pirads", type=Path, help="Prepare: optional patient_id,pirads comparison CSV")
-    parser.add_argument("--split-file", type=Path, help="Prepare: optional five patient-level outer partitions; otherwise stratified with seed 42")
+    parser.add_argument("--split-file", type=Path, help="Prepare: 25 ordered outer partitions (five folds in each of five repetitions); required for local encoder-specific features")
     parser.add_argument("--complete-case", action="store_true", help="Compatibility flag: revised inputs must already contain complete clinical records")
     parser.add_argument("--pmm-draw", type=int, choices=range(1, 6), help=argparse.SUPPRESS)
     parser.add_argument("--clinical-features", nargs="+", choices=CLINICAL,
@@ -1069,7 +1009,7 @@ def main(argv=None):
     parser.add_argument("--imaging-modalities", nargs="+", choices=IMAGING,
                         help="Prepare: available imaging configurations (default all three)")
     parser.add_argument("--include-modalities", nargs="+", choices=MODALITIES,
-                        help="Prepare: freeze only these model input sets, e.g. matched-clinical sensitivity")
+                        help="Prepare: freeze only these model input sets, a prespecified subset of the configured inputs")
     parser.add_argument("--outer-feature-manifest", type=Path,
                         help="Prepare: schema-v1 fold-specific imaging CSV manifest")
     parser.add_argument("--provenance-manifest", type=Path,

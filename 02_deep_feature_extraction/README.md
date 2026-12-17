@@ -1,6 +1,6 @@
 # Whole-gland deep-feature extraction
 
-`extract_features.py` applies existing nnU-Net v2 encoders with fixed weights. These scripts perform inference without neural-network training or fine-tuning. Initial gland-mask generation is a separate step described in [preprocessing](../01_image_preprocessing/README.md).
+`extract_features.py` applies existing nnU-Net v2 encoders with fixed weights. These scripts perform inference without neural-network training or fine-tuning. For the current study, supply five fold-specific feature models per supported MRI profile, trained on the 80-examination subsets described in the manuscript. This inference script neither trains those models nor establishes their training history; record the actual current memberships in the manifest. Initial gland-mask generation is a separate step described in [preprocessing](../01_image_preprocessing/README.md).
 
 The captured layer is `encoder.stages.4.0.convs.1.conv`. For each of its 320 channels, the mean, maximum and population standard deviation are pooled within the supplied whole-gland ROI, yielding 960 features per input configuration. The ROI is mapped to the feature grid by nearest-neighbour interpolation; padding is excluded. Features describe whole-gland activations, not lesion-specific contours.
 

@@ -1,6 +1,8 @@
 # PREMIR: prostate MRI prediction
 
-Code for MRI preprocessing, whole-gland nnU-Net deep-feature extraction, and prediction modelling with logistic regression and XGBoost.
+Code accompanying **Do deep MRI features from whole-gland segmentation improve prebiopsy prediction of clinically significant prostate cancer?**
+
+MRI preprocessing, whole-gland nnU-Net deep-feature extraction, and prediction modelling with logistic regression and XGBoost. The [study-design reference](configurations/study_design.json) records the current manuscript methods; private model and split manifests determine the actual inputs to each run.
 
 | Step | Contents |
 | --- | --- |
@@ -8,7 +10,7 @@ Code for MRI preprocessing, whole-gland nnU-Net deep-feature extraction, and pre
 | [2. Deep-feature extraction](02_deep_feature_extraction/README.md) | Fixed nnU-Net inference, whole-gland pooling and feature-table preparation. |
 | [3. Prediction modelling](03_prediction_model_development/README.md) | Repeated nested cross-validation, feature selection, classifier training and saved-model verification. |
 
-The current classifier engines use **no class or sample weighting**: logistic regression uses `class_weight=None` and nominal grid C; XGBoost uses `scale_pos_weight=1`. PI-CAI uses the equal positional mean of five fixed encoder vectors per MRI configuration. See [release provenance](REPRODUCIBILITY.md).
+The current classifier engines use **no class or sample weighting**: logistic regression uses `class_weight=None` and nominal grid C; XGBoost uses `scale_pos_weight=1`. PI-CAI uses the equal positional mean of five fixed encoder vectors per MRI configuration. See [methods and reproducibility scope](REPRODUCIBILITY.md).
 
 ## Reproducibility scope
 
